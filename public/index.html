@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Monitoring Skripsi - MQTT vs CoAP</title>
+    
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="alarm-overlay" id="alarmOverlay"></div>
+
+<div class="alarm-modal" id="alarmModal">
+    <div class="alarm-content">
+        <div class="alarm-icon">
+            <i class="bi bi-fire"></i>
+        </div>
+        <h1 class="alarm-title">BAHAYA!</h1>
+        <div class="alarm-info">
+            <p class="mb-2">⚠️ TERDETEKSI POTENSI KEBAKARAN ⚠️</p>
+            <p class="mb-1">Tingkat Risiko: <strong id="alarmRiskLevel">0%</strong></p>
+            <p class="mb-1">Suhu: <strong id="alarmTemp">0°C</strong></p>
+            <p class="mb-1">Asap: <strong id="alarmSmoke">0 ADC</strong></p>
+            <p class="mb-3">Lokasi: <strong id="alarmLocation">-</strong></p>
+        </div>
+        <button class="btn-dismiss-alarm" onclick="dismissAlarm()">
+            <i class="bi bi-check-circle"></i> SAYA MENGERTI
+        </button>
+    </div>
+</div>
+
+<div class="container py-4">
+    
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="header-title mb-0"><i class="bi bi-fire text-danger"></i> Fire Detection System</h2>
+            <small class="text-muted">Dashboard Analisis Kinerja Protokol IoT (Fuzzy Logic)</small>
+        </div>
+        <div class="d-flex gap-2">
+            <button class="btn btn-outline-dark btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#alarmPanel">
+                <i class="bi bi-bell-fill"></i> Alarm
+            </button>
+            <button class="btn btn-outline-dark btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#configPanel">
+                <i class="bi bi-gear-fill"></i> Config
+            </button>
+        </div>
+    </div>
+
+    <div class="collapse mb-4" id="alarmPanel">
+        <div class="alarm-controls">
+            <h6 class="fw-bold mb-3"><i class="bi bi-bell-fill text-danger"></i> Pengaturan Alarm</h6>
+            <div class="row g-2">
+                <div class="col-md-4">
+                    <div class="alarm-toggle active" id="toggleSound" onclick="toggleAlarmFeature('sound')">
+                        <i class="bi bi-volume-up-fill"></i>
+                        <span>Suara Alarm</span>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="alarm-toggle active" id="toggleVisual" onclick="toggleAlarmFeature('visual')">
+                        <i class="bi bi-eye-fill"></i>
+                        <span>Flash Visual</span>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="alarm-toggle active" id="toggleVibrate" onclick="toggleAlarmFeature('vibrate')">
+                        <i class="bi bi-phone-vibrate"></i>
+                        <span>Getaran (Mobile)</span>
+                    </div>
+                </div>
+            </div>
+            <div class="mt-3">
+                <button class="btn btn-outline-primary btn-sm" onclick="testAlarm()">
+                    <i class="bi bi-play-fill"></i> Test Alarm
+                </button>
+                <button class="btn btn-outline-secondary btn-sm" onclick="stopAlarm()">
+                    <i class="bi bi-stop-fill"></i> Stop Alarm
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="collapse mb-4" id="configPanel">
+        <div class="alarm-controls">
+            <h6 class="fw-bold"><i class="bi bi-telegram text-primary"></i> Notifikasi Telegram</h6>
+            <div class="alert alert-warning py-2 small mt-2">
+                <i class="bi bi-info-circle-fill"></i> 
+                Pastikan memasukkan <b>ID AKUN PRIBADI</b> (dari @userinfobot), BUKAN ID Bot.
+            </div>
+            <div class="row g-2">
+                <div class="col-md-5">
+                    <input type="text" id="teleToken" class="form-control form-control-sm" placeholder="Bot Token (dari BotFather)">
+                </div>
+                <div class="col-md-4">
+                    <input type="text" id="teleChatID" class="form-control form-control-sm" placeholder="Chat ID Pribadi Anda">
+                </div>
+                <div class="col-md-3">
+                    <button class="btn btn-primary btn-sm w-100" onclick="testTelegram()">
+                        <i class="bi bi-send"></i> Tes Pesan
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="mainStatus" class="status-header bg-aman shadow">
+        <h1 class="display-3 fw-bold" id="statusText">AMAN</h1>
+        <p class="fs-5 mb-0">Tingkat Bahaya Fuzzy: <span id="valFuzzy" class="fw-bold">0</span>%</p>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-3 col-6">
+            <div class="card card-sensor h-100 p-3 text-center">
+                <i class="bi bi-cloud-haze fs-2 icon-asap mb-2"></i>
+                <div class="text-secondary small text-uppercase fw-bold">Asap (MQ-2)</div>
+                <h2 class="my-2" id="valAsap">-</h2>
+                <small class="text-muted">ADC</small>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="card card-sensor h-100 p-3 text-center">
+                <i class="bi bi-thermometer-half fs-2 icon-suhu mb-2"></i>
+                <div class="text-warning small text-uppercase fw-bold">Suhu</div>
+                <h2 class="my-2" id="valSuhu">-</h2>
+                <small class="text-muted">Celcius (°C)</small>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="card card-sensor h-100 p-3 text-center">
+                <i class="bi bi-fire fs-2 icon-api mb-2"></i>
+                <div class="text-danger small text-uppercase fw-bold">Api (Analog)</div>
+                <h2 class="my-2" id="valApi">-</h2>
+                <small class="text-muted">< 1000 = Api Besar</small>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="card card-sensor h-100 p-3 text-center">
+                <i class="bi bi-cpu fs-2 text-primary mb-2"></i>
+                <div class="text-primary small text-uppercase fw-bold">CPU Load</div>
+                <h2 class="my-2" id="valCpu">-</h2>
+                <small class="text-muted">Exec: <span id="valExec">0</span> µs</small>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4 mb-4">
+        <div class="col-lg-8">
+            <div class="card card-sensor h-100">
+                <div class="card-header bg-transparent fw-bold">
+                    <i class="bi bi-graph-up"></i> Grafik Realtime (Fuzzy Score)
+                </div>
+                <div class="card-body">
+                    <canvas id="fireChart" style="height: 300px;"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="card card-sensor h-100">
+                <div class="card-header bg-transparent fw-bold">
+                    <i class="bi bi-geo-alt-fill"></i> Lokasi Device
+                </div>
+                <div class="card-body text-center d-flex flex-column justify-content-center">
+                    <div class="bg-light p-3 rounded mb-3 border">
+                        <small class="text-muted d-block">Koordinat Terakhir</small>
+                        <span id="gpsCoord" class="font-monospace fw-bold fs-5">Menunggu Data...</span>
+                    </div>
+                    <button class="btn btn-outline-primary mb-2" onclick="copyGPS()">
+                        <i class="bi bi-clipboard"></i> Salin Koordinat
+                    </button>
+                    <a id="mapsLink" href="#" target="_blank" class="btn btn-primary disabled">
+                        <i class="bi bi-map-fill"></i> Buka Google Maps
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-md-8">
+            <div class="card card-sensor">
+                <div class="card-header bg-transparent fw-bold d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-terminal"></i> System Log</span>
+                    <span class="badge-status bg-danger text-white" id="connStatus">Disconnected</span>
+                </div>
+                <div class="card-body p-0">
+                    <div id="serialLog" class="log-terminal">
+                        <div>> System initialized...</div>
+                        <div>> Menunggu koneksi dari Node.js Local Server...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card card-sensor h-100" style="background: linear-gradient(135deg, #ecfdf5, #d1fae5);">
+                <div class="card-body text-center d-flex flex-column justify-content-center">
+                    <h5 class="fw-bold text-success"><i class="bi bi-file-earmark-excel"></i> Data Penelitian</h5>
+                    <p class="text-muted small">
+                        Unduh data log client untuk analisis kinerja jaringan.
+                    </p>
+                    <button class="btn btn-success btn-lg w-100" onclick="exportCSV()">
+                        <i class="bi bi-download"></i> Download CSV
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+
+<script>
+    // ==========================================
+    // INISIALISASI VARIABEL GLOBAL
+    // ==========================================
+    let csvData = [];
+    csvData.push([
+        'Waktu_Tiba_Server_NodeJS (ISO)', 'Waktu_Kirim_ESP32 (Unix)', 'Seq_Number', 
+        'Asap_ADC', 'Suhu_C', 'Api_ADC', 'Bahaya_Fuzzy_Pct', 'CPU_Time_us', 
+        'Delay_E2E_ms', 'Latitude', 'Longitude', 'Payload_Size_Bytes'
+    ]);
+
+    let latestLat = 0, latestLng = 0;
+    let lastAlertTime = 0;
+
+    // ==========================================
+    // KONEKSI SOCKET.IO KE NODE.JS SERVER
+    // ==========================================
+    const socket = io();
+
+    socket.on('connect', () => {
+        const badge = document.getElementById('connStatus');
+        badge.innerText = "Connected Local";
+        badge.className = "badge-status bg-success text-white";
+        logToConsole("✅ Terhubung ke Server Node.js Lokal!");
+    });
+
+    socket.on('disconnect', () => {
+        const badge = document.getElementById('connStatus');
+        badge.innerText = "Disconnected";
+        badge.className = "badge-status bg-danger text-white";
+        logToConsole("❌ Terputus dari Server Node.js!");
+    });
+
+    socket.on('updateDashboard', (data) => {
+        try {
+            updateUI(data);
+        } catch (e) {
+            console.error("Dashboard Update Error:", e);
+        }
+    });
+
+    // ==========================================
+    // ALARM SYSTEM CONFIGURATION
+    // ==========================================
+    const alarmConfig = {
+        sound: true,
+        visual: true,
+        vibrate: true
+    };
+
+    let audioContext = null;
+    let alarmOscillator = null;
+    let alarmActive = false;
+    let lastAlarmTrigger = 0;
+    const ALARM_COOLDOWN = 30000; // 30 detik cooldown
+
+    function initAudioContext() {
+        if (!audioContext) {
+            audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        }
+    }
+
+    function playAlarmSound() {
+        if (!alarmConfig.sound) return;
+        
+        initAudioContext();
+        if (audioContext.state === 'suspended') {
+            audioContext.resume();
+        }
+
+        stopAlarmSound();
+
+        const oscillator = audioContext.createOscillator();
+        const gainNode = audioContext.createGain();
+
+        oscillator.connect(gainNode);
+        gainNode.connect(audioContext.destination);
+
+        oscillator.type = 'sawtooth';
+        gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+
+        const now = audioContext.currentTime;
+        for (let i = 0; i < 10; i++) {
+            oscillator.frequency.setValueAtTime(440, now + i * 0.5);
+            oscillator.frequency.linearRampToValueAtTime(880, now + i * 0.5 + 0.25);
+        }
+
+        oscillator.start();
+        alarmOscillator = oscillator;
+
+        setTimeout(() => {
+            if (alarmActive) playAlarmSound();
+        }, 5000);
+    }
+
+    function stopAlarmSound() {
+        if (alarmOscillator) {
+            try { alarmOscillator.stop(); } catch (e) {}
+            alarmOscillator = null;
+        }
+    }
+
+    function triggerVibration() {
+        if (!alarmConfig.vibrate) return;
+        if ('vibrate' in navigator) {
+            navigator.vibrate([500, 200, 500, 200, 500]);
+        }
+    }
+
+    function activateAlarm(score, data) {
+        if (alarmActive) return;
+        
+        const now = Date.now();
+        if (now - lastAlarmTrigger < ALARM_COOLDOWN) return;
+
+        alarmActive = true;
+        lastAlarmTrigger = now;
+
+        document.getElementById('alarmRiskLevel').innerText = score.toFixed(1) + '%';
+        document.getElementById('alarmTemp').innerText = parseFloat(data.suhu).toFixed(1) + '°C';
+        document.getElementById('alarmSmoke').innerText = data.asap + ' ADC';
+        
+        if (latestLat !== 0 && latestLng !== 0) {
+            document.getElementById('alarmLocation').innerText = `${latestLat.toFixed(5)}, ${latestLng.toFixed(5)}`;
+        } else {
+            document.getElementById('alarmLocation').innerText = 'GPS belum fix';
+        }
+
+        if (alarmConfig.visual) {
+            document.getElementById('alarmModal').classList.add('active');
+            document.getElementById('alarmOverlay').classList.add('active');
+        }
+
+        playAlarmSound();
+        triggerVibration();
+
+        logToConsole('🚨 ALARM DIPICU! Risiko: ' + score.toFixed(1) + '%');
+    }
+
+    function stopAlarm() {
+        alarmActive = false;
+        document.getElementById('alarmModal').classList.remove('active');
+        document.getElementById('alarmOverlay').classList.remove('active');
+        stopAlarmSound();
+        if ('vibrate' in navigator) navigator.vibrate(0);
+    }
+
+    function dismissAlarm() {
+        stopAlarm();
+        logToConsole('✅ Alarm dimatikan oleh user');
+    }
+
+    function toggleAlarmFeature(feature) {
+        alarmConfig[feature] = !alarmConfig[feature];
+        const btn = document.getElementById('toggle' + feature.charAt(0).toUpperCase() + feature.slice(1));
+        
+        if (alarmConfig[feature]) {
+            btn.classList.add('active');
+        } else {
+            btn.classList.remove('active');
+        }
+        logToConsole(`🔔 Alarm ${feature}: ${alarmConfig[feature] ? 'AKTIF' : 'NONAKTIF'}`);
+    }
+
+    function testAlarm() {
+        logToConsole('🧪 Testing alarm...');
+        activateAlarm(85.5, { suhu: 45.2, asap: 2500 });
+    }
+
+    // ==========================================
+    // CHART.JS INITIALIZATION
+    // ==========================================
+    const ctx = document.getElementById('fireChart').getContext('2d');
+    const fireChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [{
+                label: 'Tingkat Bahaya (%)',
+                data: [],
+                borderColor: '#dc2626',
+                backgroundColor: 'rgba(220, 38, 38, 0.1)',
+                borderWidth: 2,
+                fill: true,
+                tension: 0.4,
+                pointRadius: 3
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            scales: {
+                y: { min: 0, max: 100, title: { display: true, text: 'Persentase (%)' } },
+                x: { display: false }
+            }
+        }
+    });
+
+    // ==========================================
+    // UPDATE UI CORE FUNCTION
+    // ==========================================
+    function updateUI(data) {
+        // Menggunakan field sesuai dengan rekamLog di Node.js
+        document.getElementById('valAsap').innerText = data.asap;
+        document.getElementById('valSuhu').innerText = parseFloat(data.suhu).toFixed(1);
+        document.getElementById('valApi').innerText = data.api;
+        
+        const score = parseFloat(data.risiko);
+        document.getElementById('valFuzzy').innerText = score.toFixed(1);
+
+        if (data.cpuTime) {
+            document.getElementById('valExec').innerText = data.cpuTime;
+            // Simulasi CPU Load persentase (opsional)
+            document.getElementById('valCpu').innerText = ((data.cpuTime / 1000000) * 100).toFixed(2) + "%";
+        }
+
+        if (data.lat && data.lng && data.lat != 0) {
+            latestLat = data.lat; 
+            latestLng = data.lng;
+            const coordStr = `${data.lat.toFixed(6)}, ${data.lng.toFixed(6)}`;
+            document.getElementById('gpsCoord').innerText = coordStr;
+            
+            // Format URL Google Maps yang benar
+            const btn = document.getElementById('mapsLink');
+            btn.href = `https://www.google.com/maps?q=${data.lat},${data.lng}`;
+            btn.classList.remove('disabled');
+        }
+
+        const header = document.getElementById('mainStatus');
+        const txt = document.getElementById('statusText');
+        
+        header.classList.remove('bg-aman', 'bg-waspada', 'bg-bahaya');
+
+        if (score >= 70) {
+            header.classList.add('bg-bahaya');
+            txt.innerText = "BAHAYA KEBAKARAN!";
+            activateAlarm(score, data);
+            checkAndSendTelegram(data, score);
+        } else {
+            if (alarmActive) stopAlarm();
+
+            if (score >= 40) { // Batas sesuai Rule Base di firmware
+                header.classList.add('bg-waspada');
+                txt.innerText = "WASPADA";
+            } else {
+                header.classList.add('bg-aman');
+                txt.innerText = "AMAN";
+            }
+        }
+
+        const timeNow = new Date().toLocaleTimeString('id-ID', { hour12: false });
+        fireChart.data.labels.push(timeNow);
+        fireChart.data.datasets[0].data.push(score);
+        
+        if (fireChart.data.labels.length > 30) {
+            fireChart.data.labels.shift();
+            fireChart.data.datasets[0].data.shift();
+        }
+        fireChart.update();
+
+        // Mencatat log untuk fitur download di sisi Client
+        const arrivalTime = new Date().toISOString();
+        const payloadSize = data.payloadSize || 0;
+        
+        csvData.push([
+            arrivalTime, data.timestampESP || 0, data.seq,
+            data.asap, data.suhu, data.api,
+            score.toFixed(2), data.cpuTime || 0, data.delayE2E || 0,
+            latestLat, latestLng, payloadSize
+        ]);
+
+        logToConsole(`Seq: ${data.seq} | Risiko: ${score.toFixed(1)}% | Delay: ${data.delayE2E} ms | Size: ${payloadSize} B`);
+    }
+
+    // ==========================================
+    // TELEGRAM ALERT SYSTEM
+    // ==========================================
+    function checkAndSendTelegram(data, score) {
+        const token = document.getElementById('teleToken').value;
+        const chatID = document.getElementById('teleChatID').value;
+        
+        if (!token || !chatID) return;
+
+        const now = Date.now();
+        if (now - lastAlertTime < 30000) return;
+        lastAlertTime = now;
+
+        const mapsUrl = `https://www.google.com/maps?q=${latestLat},${latestLng}`;
+        const msg = `🚨 *PERINGATAN KEBAKARAN!* 🚨%0A%0A` +
+                    `Status: *BAHAYA* (${score.toFixed(1)}%)%0A` +
+                    `🔥 Asap: ${data.asap}%0A` +
+                    `🌡 Suhu: ${parseFloat(data.suhu).toFixed(1)}°C%0A` +
+                    `📍 Lokasi: [Buka Maps](${mapsUrl})`;
+
+        const url = `https://api.telegram.org/bot${token}/sendMessage?chat_id=${chatID}&text=${msg}&parse_mode=Markdown`;
+
+        fetch(url)
+            .then(res => {
+                if(res.ok) logToConsole("📨 Telegram Alert Sent!");
+                else logToConsole("❌ Telegram Error");
+            })
+            .catch(err => console.error(err));
+    }
+
+    function testTelegram() {
+        const token = document.getElementById('teleToken').value;
+        const chatID = document.getElementById('teleChatID').value;
+        
+        if (!token || !chatID) {
+            alert("Isi Token Bot dan Chat ID terlebih dahulu di panel Config!");
+            return;
+        }
+
+        const url = `https://api.telegram.org/bot${token}/sendMessage?chat_id=${chatID}&text=✅ Tes Koneksi Notifikasi Dashboard Skripsi Berhasil!&parse_mode=Markdown`;
+        
+        fetch(url)
+            .then(res => res.json())
+            .then(d => {
+                if(d.ok) alert("Sukses! Silakan periksa aplikasi Telegram Anda.");
+                else alert("Gagal mengirim pesan: " + d.description);
+            })
+            .catch(e => alert("Network Error. Pastikan laptop terhubung ke internet untuk pengujian Telegram."));
+    }
+
+    // ==========================================
+    // UTILITIES & EXPORT
+    // ==========================================
+    function logToConsole(msg) {
+        const box = document.getElementById('serialLog');
+        const div = document.createElement('div');
+        div.innerHTML = `<span style="color:#64748b">[${new Date().toLocaleTimeString('id-ID', { hour12: false })}]</span> ${msg}`;
+        box.prepend(div);
+    }
+
+    function copyGPS() {
+        const txt = document.getElementById('gpsCoord').innerText;
+        if(txt.includes("Menunggu")) return;
+        navigator.clipboard.writeText(txt);
+        alert("Koordinat Berhasil Disalin!");
+    }
+
+    function exportCSV() {
+        if(csvData.length < 2) {
+            alert("Sistem belum merekam data dari node sensor!");
+            return;
+        }
+        let csvContent = "data:text/csv;charset=utf-8," + csvData.map(e => e.join(",")).join("\n");
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute("download", "log_klien_skripsi_" + new Date().getTime() + ".csv");
+        document.body.appendChild(link);
+        link.click();
+    }
+
+    // Inisialisasi Audio Context pada interaksi klik pertama agar browser mengizinkan pemutaran suara
+    document.addEventListener('click', initAudioContext, { once: true });
+</script>
+
+</body>
+</html>

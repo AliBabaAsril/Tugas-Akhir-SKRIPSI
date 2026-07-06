@@ -1,0 +1,19 @@
+{
+  "name": "servers",
+  "version": "1.0.0",
+  "description": "",
+  "main": "server_coap.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "coap": "^1.5.0",
+    "csv-writer": "^1.6.0",
+    "express": "^5.2.1",
+    "mqtt": "^5.15.1",
+    "socket.io": "^4.8.3"
+  }
+}
