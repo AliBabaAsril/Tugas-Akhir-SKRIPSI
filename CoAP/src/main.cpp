@@ -95,32 +95,87 @@ float hitungCentroidMamdani(float alphaAman, float alphaWaspada, float alphaBaha
 }
 
 String hitungFuzzyMamdani(float suhu, int asap, int api, float &nilaiRisikoKeluar) {
+    // 1. FUZZIFIKASI (Pemetaan Masukan / Input)
+    // Penamaan variabel di kode vs Skripsi: Rendah=Normal, Normal=Hangat, Tinggi=Panas
     float suhuRendah   = fuzzifyTurun(suhu, 20, 30);
     float suhuNormal   = fuzzifySegitiga(suhu, 25, 30, 35);
     float suhuTinggi   = fuzzifyNaik(suhu, 35, 45); 
     
+    // Penamaan variabel di kode vs Skripsi: Sedikit=Tipis, Sedang=Sedang, Banyak=Pekat
     float asapSedikit  = fuzzifyTurun(asap, 500, 1000);
     float asapSedang   = fuzzifySegitiga(asap, 800, 1500, 2000);
     float asapBanyak   = fuzzifyNaik(asap, 1800, 3000); 
     
+    // Penamaan variabel di kode vs Skripsi: Dekat=Terang, Sedang=Sedang, Jauh=Redup
+    // (KY-026 analog: nilai kecil = api besar/dekat)
     float apiDekat     = fuzzifyTurun(api, 500, 2000); 
     float apiSedang    = fuzzifySegitiga(api, 1500, 2500, 3500);
     float apiJauh      = fuzzifyNaik(api, 3000, 4000);
 
     float alphaAman = 0.0, alphaWaspada = 0.0, alphaBahaya = 0.0;
 
-    alphaBahaya = max(apiDekat, min(asapBanyak, suhuTinggi));
-    alphaWaspada = max(apiSedang, min(suhuNormal, asapSedang));
-    alphaAman = min(apiJauh, max(asapSedikit, suhuRendah));
+    // =================================================================
+    // 2. EVALUASI 18 ATURAN FUZZY (Sesuai Tabel 12 Naskah Skripsi)
+    // min() melambangkan operator logika AND
+    // max() digunakan untuk agregasi / menggabungkan aturan
+    // =================================================================
+    
+    // --- KELOMPOK ATURAN: AMAN ---
+    // R1: Normal(Rendah), Tipis(Sedikit), Redup(Jauh)
+    alphaAman = max(alphaAman, min(suhuRendah, min(asapSedikit, apiJauh)));
+    // R2: Normal(Rendah), Tipis(Sedikit), Sedang
+    alphaAman = max(alphaAman, min(suhuRendah, min(asapSedikit, apiSedang)));
+    // R3: Normal(Rendah), Sedang, Redup(Jauh)
+    alphaAman = max(alphaAman, min(suhuRendah, min(asapSedang, apiJauh)));
+    // R7: Hangat(Normal), Tipis(Sedikit), Redup(Jauh)
+    alphaAman = max(alphaAman, min(suhuNormal, min(asapSedikit, apiJauh)));
 
-    if (alphaAman == 0 && alphaWaspada == 0 && alphaBahaya == 0) alphaAman = 1.0; 
+    // --- KELOMPOK ATURAN: WASPADA ---
+    // R4: Normal(Rendah), Sedang, Sedang
+    alphaWaspada = max(alphaWaspada, min(suhuRendah, min(asapSedang, apiSedang)));
+    // R5: Normal(Rendah), Pekat(Banyak), Redup(Jauh)
+    alphaWaspada = max(alphaWaspada, min(suhuRendah, min(asapBanyak, apiJauh)));
+    // R6: Normal(Rendah), Pekat(Banyak), Sedang
+    alphaWaspada = max(alphaWaspada, min(suhuRendah, min(asapBanyak, apiSedang)));
+    // R8: Hangat(Normal), Tipis(Sedikit), Sedang
+    alphaWaspada = max(alphaWaspada, min(suhuNormal, min(asapSedikit, apiSedang)));
+    // R9: Hangat(Normal), Sedang, Redup(Jauh)
+    alphaWaspada = max(alphaWaspada, min(suhuNormal, min(asapSedang, apiJauh)));
+    // R10: Hangat(Normal), Sedang, Sedang
+    alphaWaspada = max(alphaWaspada, min(suhuNormal, min(asapSedang, apiSedang)));
+    // R13: Panas(Tinggi), Tipis(Sedikit), Sedang
+    alphaWaspada = max(alphaWaspada, min(suhuTinggi, min(asapSedikit, apiSedang)));
 
+    // --- KELOMPOK ATURAN: BAHAYA ---
+    // R11: Hangat(Normal), Pekat(Banyak), Sedang
+    alphaBahaya = max(alphaBahaya, min(suhuNormal, min(asapBanyak, apiSedang)));
+    // R12: Hangat(Normal), Pekat(Banyak), Terang(Dekat)
+    alphaBahaya = max(alphaBahaya, min(suhuNormal, min(asapBanyak, apiDekat)));
+    // R14: Panas(Tinggi), Tipis(Sedikit), Terang(Dekat)
+    alphaBahaya = max(alphaBahaya, min(suhuTinggi, min(asapSedikit, apiDekat)));
+    // R15: Panas(Tinggi), Sedang, Sedang
+    alphaBahaya = max(alphaBahaya, min(suhuTinggi, min(asapSedang, apiSedang)));
+    // R16: Panas(Tinggi), Sedang, Terang(Dekat)
+    alphaBahaya = max(alphaBahaya, min(suhuTinggi, min(asapSedang, apiDekat)));
+    // R17: Panas(Tinggi), Pekat(Banyak), Sedang
+    alphaBahaya = max(alphaBahaya, min(suhuTinggi, min(asapBanyak, apiSedang)));
+    // R18: Panas(Tinggi), Pekat(Banyak), Terang(Dekat)
+    alphaBahaya = max(alphaBahaya, min(suhuTinggi, min(asapBanyak, apiDekat)));
+
+    // Fallback System (Keamanan)
+    // Jika ada error pembacaan sensor yang berada di luar 18 logika di atas, kembalikan ke status AMAN
+    if (alphaAman == 0 && alphaWaspada == 0 && alphaBahaya == 0) {
+        alphaAman = 1.0; 
+    }
+
+    // 3. DEFUZZIFIKASI (Center of Gravity / Centroid)
     nilaiRisikoKeluar = hitungCentroidMamdani(alphaAman, alphaWaspada, alphaBahaya);
 
+    // 4. PENENTUAN STATUS & AKTUATOR BUZZER
     if (nilaiRisikoKeluar >= 65) {
         digitalWrite(BUZZER_PIN, HIGH);
         return "Bahaya";
-    } else if (nilaiRisikoKeluar >= 40) {
+    } else if (nilaiRisikoKeluar >= 35) { // Disesuaikan dengan batas Waspada di Skripsi
         digitalWrite(BUZZER_PIN, LOW);
         return "Waspada";
     } else {
