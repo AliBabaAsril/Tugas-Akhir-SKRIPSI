@@ -16,12 +16,12 @@
 #define TXD2        17
 
 // ================= PENGATURAN JARINGAN & SERVER =================
-const char* ssid = "GalaxyA21st";         
-const char* password = "45104714"; 
-const char* ntpServer = "10.108.194.54";
+const char* ssid = "NamaWiFi";         
+const char* password = "password"; 
+const char* ntpServer = "sumber sikronisasi waktu";
 const long  gmtOffset_sec = 28800; // GMT+8 (WITA / Makassar)
 const int   daylightOffset_sec = 0;
-const char* serverIP = "10.108.194.54"; 
+const char* serverIP = "ip server"; 
 
 // ================= VARIABEL GLOBAL =================
 unsigned long lastSendTime = 0;
