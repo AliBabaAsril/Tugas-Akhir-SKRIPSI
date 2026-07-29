@@ -20,12 +20,12 @@ TinyGPSPlus gps;
 HardwareSerial gpsSerial(2);
 
 // ================= PENGATURAN JARINGAN & SERVER =================
-const char* ssid = "GalaxyA21st";         
-const char* password = "45104714"; 
-const char* ntpServer = "10.108.194.54";
+const char* ssid = "NamaWiFi";         
+const char* password = "password"; 
+const char* ntpServer = "sumber sinkronisasi waktu";
 const long  gmtOffset_sec = 28800; // GMT+8 (WITA / Makassar)
 const int   daylightOffset_sec = 0;
-const char* serverIP = "10.108.194.54"; 
+const char* serverIP = "ip server"; 
 const int   serverPort = 5683;
 const char* coapPath = "api/data";
 
